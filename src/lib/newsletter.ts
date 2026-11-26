@@ -109,7 +109,7 @@ export async function nextUnsentPost(): Promise<{ post: Post | null; remaining: 
 
 export type Summary = { intro: string; bullets: string[]; subject: string };
 
-/** 3–4 educational takeaways + a one-line intro, written by Claude. */
+/** 3–4 educational takeaways, a subject line and inbox preview text, written by Claude. */
 export async function summarize(post: Post): Promise<Summary> {
   const anthropic = new Anthropic();
   const prompt = `You write the weekly email "${NEWSLETTER_NAME}" for Luca Bosurgi, a Master Hypnotist and Mind Fitness Coach. The email is purely EDUCATIONAL: thoughts and facts about the mind, relationships and the nervous system. It must never sound like it is selling anything — no offers, no "book", "call", "program", "session", "consultation", no urgency, no superlatives about Luca.
@@ -118,11 +118,16 @@ Vocabulary rules: never use the words therapy, hypnotherapy, treatment, treat, c
 
 From the article below produce JSON only, no markdown:
 {
-  "subject": "<email subject, max 60 chars, curiosity + clarity, no clickbait, no emoji>",
-  "intro": "<ONE sentence, max 28 words, in Luca's first-person voice, setting up why this topic matters this week>",
-  "bullets": ["<takeaway 1>", "<takeaway 2>", "<takeaway 3>", "<optional takeaway 4>"]
+  "subject": "<email subject, max 50 chars>",
+  "intro": "<inbox preview text, max 90 chars>",
+  "bullets": ["<bullet 1>", "<bullet 2>", "<bullet 3>", "<optional bullet 4>"]
 }
-Each bullet: one sentence, max 22 words, a concrete fact, mechanism or insight a reader can keep even without reading the article. 3 or 4 bullets.
+
+SUBJECT: name the reader's own everyday problem in plain "you/your" words, the way they would describe it to a friend (for example "Your mind won't switch off at night"). Max 50 characters. Do NOT start with "Why". No question marks unless natural, no clickbait, no emoji. It must match the article's topic.
+
+PREVIEW ("intro"): one sentence, max 90 characters, that adds something the subject does not: one concrete, surprising fact from the article, or the question the article answers. Never start with "I want to show you" or "I want to". Do not repeat the subject.
+
+BULLETS: 3 or 4, each one sentence, max 22 words. They summarise the PROBLEM and the key FACTS or MECHANISM: what is happening and why. They must NOT give away the method, the exercise, the steps or the remedy; leave the "how" for the article. The LAST bullet says, without revealing it, what the article shows the reader how to do (for example "The article walks through the one evening habit that tells your mind the day is done.").
 
 ARTICLE TITLE: ${post.title}
 ARTICLE TEXT:
@@ -151,13 +156,28 @@ export function unsubscribeUrl(): string {
   return `${SITE}/api/newsletter/unsubscribe?e={{ contact.EMAIL | urlencode }}`;
 }
 
-/** First ~2 paragraphs of the article as a teaser. */
+/** Normalise text for "is this paragraph just the title again?" checks. */
+function norm(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+/** Opening of the article as a teaser: at most 2 short paragraphs, skipping a repeated title. */
 function teaser(post: Post): string {
-  const paras = post.text.split(/\n+/).map((p) => p.trim()).filter((p) => p.length > 60);
+  const title = norm(post.title);
+  const paras = post.text
+    .split(/\n+/)
+    .map((p) => p.trim())
+    .filter((p) => p.length > 60)
+    .filter((p) => {
+      const n = norm(p);
+      return !(n === title || n.startsWith(title) || (title.length > 20 && title.startsWith(n)));
+    });
   let out = "";
+  let count = 0;
   for (const p of paras) {
     out += `<p style="margin:0 0 14px 0">${esc(p)}</p>`;
-    if (out.length > 700) break;
+    count++;
+    if (count >= 2 || out.length > 450) break;
   }
   return out;
 }
@@ -170,7 +190,7 @@ export function renderEmail(post: Post, s: Summary, issueNo: number): string {
     )
     .join("");
   const hero = post.image
-    ? `<tr><td style="padding:0 0 22px 0"><a href="${esc(post.link)}" style="text-decoration:none"><img src="${esc(post.image)}" width="600" alt="" style="display:block;width:100%;max-width:600px;height:auto;border-radius:8px"></a></td></tr>`
+    ? `<tr><td style="padding:0 0 22px 0"><a href="${esc(post.link)}" style="text-decoration:none"><img src="${esc(post.image)}" width="600" alt="${esc(post.title)}" style="display:block;width:100%;max-width:600px;height:auto;border-radius:8px"></a></td></tr>`
     : "";
   const dateStr = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/New_York" });
 
@@ -185,8 +205,7 @@ export function renderEmail(post: Post, s: Summary, issueNo: number): string {
   <div style="font-size:12px;color:#888;margin-top:4px">Issue ${issueNo} · ${dateStr}</div>
 </td></tr>
 <tr><td style="padding:10px 36px 0 36px">
-  <h1 style="margin:0 0 16px 0;font-size:28px;line-height:34px;color:#1b1b1b;font-weight:normal">${esc(post.title)}</h1>
-  <p style="margin:0 0 22px 0;font-size:17px;line-height:26px;color:#333;font-style:italic">${esc(s.intro)}</p>
+  <h1 style="margin:0 0 22px 0;font-size:28px;line-height:34px;color:#1b1b1b;font-weight:normal"><a href="${esc(post.link)}" style="color:#1b1b1b;text-decoration:none">${esc(post.title)}</a></h1>
 </td></tr>
 ${hero ? `<tr><td style="padding:0 36px">${`<table role="presentation" width="100%" cellspacing="0" cellpadding="0">${hero}</table>`}</td></tr>` : ""}
 <tr><td style="padding:0 36px 8px 36px">
@@ -195,6 +214,7 @@ ${hero ? `<tr><td style="padding:0 36px">${`<table role="presentation" width="10
     <table role="presentation" cellspacing="0" cellpadding="0">${bullets}</table>
   </td></tr></table>
 </td></tr>
+<tr><td style="padding:14px 36px 4px 36px;font-family:Helvetica,Arial,sans-serif;font-size:16px;line-height:24px;font-weight:bold"><a href="${esc(post.link)}" style="color:#2f6f5e;text-decoration:none">Read the full article →</a></td></tr>
 <tr><td style="padding:22px 36px 6px 36px;font-size:17px;line-height:27px;color:#2a2a2a">${teaser(post)}</td></tr>
 <tr><td style="padding:6px 36px 30px 36px">
   <a href="${esc(post.link)}" style="display:inline-block;background:#2f6f5e;color:#ffffff;text-decoration:none;font-family:Helvetica,Arial,sans-serif;font-size:15px;font-weight:bold;padding:13px 22px;border-radius:6px">Read the full article →</a>
@@ -207,8 +227,8 @@ ${hero ? `<tr><td style="padding:0 36px">${`<table role="presentation" width="10
   <p style="margin:0 0 10px 0">Know someone who would enjoy one thoughtful read every Monday about the mind? Forward this email — they can <a href="${esc(SIGNUP_URL)}" style="color:#2f6f5e">subscribe here</a>.</p>
   <p style="margin:0 0 10px 0">You receive this because you are a client, a friend, or a fellow member of Luca's business network.</p>
   <p style="margin:0">
-    <a href="${unsubscribeUrl()}" style="color:#2f6f5e">Unsubscribe from this weekly newsletter only</a> &nbsp;·&nbsp;
-    <a href="{{ unsubscribe }}" style="color:#888">Unsubscribe from all Mind Fitness Lab emails</a>
+    <a href="${unsubscribeUrl()}" style="color:#2f6f5e">Stop the Monday newsletter</a> &nbsp;·&nbsp;
+    <a href="{{ unsubscribe }}" style="color:#888">Stop all emails from Luca</a>
   </p>
   <p style="margin:10px 0 0 0">Mind Fitness Lab · 5331 Commercial Way, Suite 204, Spring Hill, FL 34606 · <a href="https://lucabosurgi.com" style="color:#888">lucabosurgi.com</a></p>
 </td></tr>

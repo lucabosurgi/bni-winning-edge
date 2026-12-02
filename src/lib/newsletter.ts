@@ -57,6 +57,8 @@ function stripHtml(html: string): string {
     .replace(/&#8230;|&hellip;/g, "…")
     .replace(/&quot;/g, '"')
     .replace(/&#039;|&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
@@ -109,7 +111,7 @@ export async function nextUnsentPost(): Promise<{ post: Post | null; remaining: 
 
 export type Summary = { intro: string; bullets: string[]; subject: string };
 
-/** 3–4 educational takeaways, a subject line and inbox preview text, written by Claude. */
+/** 3–4 educational takeaways and inbox preview text, written by Claude. The subject is the article's own title. */
 export async function summarize(post: Post): Promise<Summary> {
   const anthropic = new Anthropic();
   const prompt = `You write the weekly email "${NEWSLETTER_NAME}" for Luca Bosurgi, a Master Hypnotist and Mind Fitness Coach. The email is purely EDUCATIONAL: thoughts and facts about the mind, relationships and the nervous system. It must never sound like it is selling anything — no offers, no "book", "call", "program", "session", "consultation", no urgency, no superlatives about Luca.
@@ -118,14 +120,11 @@ Vocabulary rules: never use the words therapy, hypnotherapy, treatment, treat, c
 
 From the article below produce JSON only, no markdown:
 {
-  "subject": "<email subject, max 50 chars>",
   "intro": "<inbox preview text, max 90 chars>",
   "bullets": ["<bullet 1>", "<bullet 2>", "<bullet 3>", "<optional bullet 4>"]
 }
 
-SUBJECT: name the reader's own everyday problem in plain "you/your" words, the way they would describe it to a friend (for example "Your mind won't switch off at night"). Max 50 characters. Do NOT start with "Why". No question marks unless natural, no clickbait, no emoji. It must match the article's topic.
-
-PREVIEW ("intro"): one sentence, max 90 characters, that adds something the subject does not: one concrete, surprising fact from the article, or the question the article answers. Never start with "I want to show you" or "I want to". Do not repeat the subject.
+PREVIEW ("intro"): one sentence, max 90 characters, about this article's own topic, that adds something the title does not: one concrete, surprising fact from the article, or the question the article answers. Never start with "I want to show you" or "I want to". Do not repeat the title. No clickbait.
 
 BULLETS: 3 or 4, each one sentence, max 22 words. They summarise the PROBLEM and the key FACTS or MECHANISM: what is happening and why. They must NOT give away the method, the exercise, the steps or the remedy; leave the "how" for the article. The LAST bullet says, without revealing it, what the article shows the reader how to do (for example "The article walks through the one evening habit that tells your mind the day is done.").
 
@@ -145,7 +144,8 @@ ${post.text.slice(0, 12000)}`;
   const bullets: string[] = (parsed.bullets ?? []).map((b: string) => String(b).trim()).filter(Boolean).slice(0, 4);
   if (bullets.length < 3) throw new Error("summary too short");
   return {
-    subject: String(parsed.subject || post.title).slice(0, 80),
+    // Subject = the article's own title (Luca, Dec 2 2026).
+    subject: post.title.trim(),
     intro: String(parsed.intro || "").trim(),
     bullets,
   };

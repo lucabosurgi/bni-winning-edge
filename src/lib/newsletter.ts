@@ -111,8 +111,30 @@ export async function nextUnsentPost(): Promise<{ post: Post | null; remaining: 
 
 export type Summary = { intro: string; bullets: string[]; subject: string };
 
+/**
+ * Preview text and bullets Luca approved in advance, keyed by WordPress post id.
+ * When a post is listed here, the issue goes out with exactly these words and
+ * the AI summary is skipped. Subject stays the article's own title.
+ */
+export const LOCKED_SUMMARIES: Record<number, { intro: string; bullets: string[] }> = {
+  // Issue 7, Mon Dec 7 2026 — "Emotional Eating: Why Willpower Keeps Failing You — and What Actually Works"
+  4991: {
+    intro: "Diet gains against emotional eating fade to zero by six months. Here’s why.",
+    bullets: [
+      "Emotional eating is set off by a feeling, not hunger, and the most common triggers are ordinary boredom, low mood and anxiety.",
+      "Food brings real, brief relief, so your mind files it as the answer and repeats it faster than you can choose.",
+      "Research shows behaviour-based gains against emotional eating are gone by six months, because effort can’t outlast a driver still running underneath.",
+      "The article shows how to tell emotional hunger from physical hunger, and what has to change for the urge to stop arriving.",
+    ],
+  },
+};
+
 /** 3–4 educational takeaways and inbox preview text, written by Claude. The subject is the article's own title. */
 export async function summarize(post: Post): Promise<Summary> {
+  const locked = LOCKED_SUMMARIES[post.id];
+  if (locked) {
+    return { subject: post.title.trim(), intro: locked.intro, bullets: [...locked.bullets] };
+  }
   const anthropic = new Anthropic();
   const prompt = `You write the weekly email "${NEWSLETTER_NAME}" for Luca Bosurgi, a Master Hypnotist and Mind Fitness Coach. The email is purely EDUCATIONAL: thoughts and facts about the mind, relationships and the nervous system. It must never sound like it is selling anything — no offers, no "book", "call", "program", "session", "consultation", no urgency, no superlatives about Luca.
 

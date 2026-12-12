@@ -109,14 +109,14 @@ export async function nextUnsentPost(): Promise<{ post: Post | null; remaining: 
   return { post: unsent[0] ?? null, remaining: unsent.length, total: posts.length };
 }
 
-export type Summary = { intro: string; bullets: string[]; subject: string };
+export type Summary = { intro: string; bullets: string[]; subject: string; greeting?: string };
 
 /**
  * Preview text and bullets Luca approved in advance, keyed by WordPress post id.
  * When a post is listed here, the issue goes out with exactly these words and
  * the AI summary is skipped. Subject stays the article's own title.
  */
-export const LOCKED_SUMMARIES: Record<number, { intro: string; bullets: string[] }> = {
+export const LOCKED_SUMMARIES: Record<number, { intro: string; bullets: string[]; greeting?: string }> = {
   // Issue 7, Mon Dec 7 2026 — "Emotional Eating: Why Willpower Keeps Failing You — and What Actually Works"
   4991: {
     intro: "Diet gains against emotional eating fade to zero by six months. Here’s why.",
@@ -127,13 +127,24 @@ export const LOCKED_SUMMARIES: Record<number, { intro: string; bullets: string[]
       "The article shows how to tell emotional hunger from physical hunger, and what has to change for the urge to stop arriving.",
     ],
   },
+  // Issue 8, Mon Dec 14 2026 — "The Joy of Giving Without Keeping Score" (Christmas issue)
+  5289: {
+    intro: "Toddlers are happier giving a treat than getting one. Here’s why.",
+    greeting: "Merry Christmas, and warm wishes to everyone who celebrates this season in their own way.",
+    bullets: [
+      "Nature puts a little pleasure in everything that is good for us, and giving is one of those things.",
+      "Studies show people who spend a small sum on others end the day happier than those who spend it on themselves.",
+      "Giving loses its joy when it turns into a deal: a gift given to be loved, approved of or paid back.",
+      "The article shows where that deal starts, and why forgiveness may be the greatest gift of the season.",
+    ],
+  },
 };
 
 /** 3–4 educational takeaways and inbox preview text, written by Claude. The subject is the article's own title. */
 export async function summarize(post: Post): Promise<Summary> {
   const locked = LOCKED_SUMMARIES[post.id];
   if (locked) {
-    return { subject: post.title.trim(), intro: locked.intro, bullets: [...locked.bullets] };
+    return { subject: post.title.trim(), intro: locked.intro, bullets: [...locked.bullets], greeting: locked.greeting };
   }
   const anthropic = new Anthropic();
   const prompt = `You write the weekly email "${NEWSLETTER_NAME}" for Luca Bosurgi, a Master Hypnotist and Mind Fitness Coach. The email is purely EDUCATIONAL: thoughts and facts about the mind, relationships and the nervous system. It must never sound like it is selling anything — no offers, no "book", "call", "program", "session", "consultation", no urgency, no superlatives about Luca.
@@ -226,6 +237,7 @@ export function renderEmail(post: Post, s: Summary, issueNo: number): string {
   <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#2f6f5e;font-weight:bold">${esc(NEWSLETTER_NAME)}</div>
   <div style="font-size:12px;color:#888;margin-top:4px">Issue ${issueNo} · ${dateStr}</div>
 </td></tr>
+${s.greeting ? `<tr><td style="padding:14px 36px 4px 36px;font-size:18px;line-height:27px;color:#2f6f5e;font-style:italic">${esc(s.greeting)}</td></tr>` : ""}
 <tr><td style="padding:10px 36px 0 36px">
   <h1 style="margin:0 0 22px 0;font-size:28px;line-height:34px;color:#1b1b1b;font-weight:normal"><a href="${esc(post.link)}" style="color:#1b1b1b;text-decoration:none">${esc(post.title)}</a></h1>
 </td></tr>
